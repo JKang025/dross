@@ -40,7 +40,7 @@ class LLMProvider(Protocol):
 class OpenAIProvider:
     def __init__(self, *, api_key: Optional[str] = None) -> None:
         # If api_key is None, the SDK reads OPENAI_API_KEY from the environment.
-        self.client = OpenAI(api_key=api_key)
+        self.client: OpenAI = OpenAI(api_key=api_key)
 
     def complete(
         self,
@@ -48,7 +48,7 @@ class OpenAIProvider:
         model: str,
     ) -> LLMResponse:
         instructions: Optional[str] = None
-        input_items: List[dict] = []
+        input_items: List[dict[str, Any]] = []
 
         for msg in messages:
             if msg.role == "system" and instructions is None:
@@ -62,23 +62,23 @@ class OpenAIProvider:
                 }
             )
 
-        response = self.client.responses.create(
+        response: Any = self.client.responses.create(
             model=model,
             instructions=instructions,
             input=input_items if input_items else "",
         )
 
-        text = getattr(response, "output_text", None)
+        text: Optional[str] = getattr(response, "output_text", None)
         if not text:
             text = self._extract_text_fallback(response)
 
-        usage = getattr(response, "usage", None)
-        input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
-        output_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
-        total_tokens = int(getattr(usage, "total_tokens", input_tokens + output_tokens) or 0)
+        usage: Any = getattr(response, "usage", None)
+        input_tokens: int = int(getattr(usage, "prompt_tokens", 0) or 0)
+        output_tokens: int = int(getattr(usage, "completion_tokens", 0) or 0)
+        total_tokens: int = int(getattr(usage, "total_tokens", input_tokens + output_tokens) or 0)
 
         text = text or ""
-        message = LLMMessage(role="assistant", content=text)
+        message: LLMMessage = LLMMessage(role="assistant", content=text)
         return LLMResponse(
             text=text,
             message=message,
