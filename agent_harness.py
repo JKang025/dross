@@ -4,7 +4,6 @@ import os
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from typing import Sequence
 
 from llm_layer import LLMMessage, LLMProvider, OpenAIProvider
 
@@ -76,29 +75,39 @@ class Agent:
         self.model = model
         self.max_iters = max_iters
         self.system_prompt = system_prompt
+        self.messages: list[LLMMessage] = []
+        self.total_input_tokens = 0
+        self.total_output_tokens = 0
+        self.total_tokens = 0
 
-    def run(self, user_request: str) -> str:
-        messages: Sequence[LLMMessage] = [
-            LLMMessage(role="system", content=self.system_prompt),
-            LLMMessage(role="user", content=user_request),
-        ]
+        self.messages.append(
+                LLMMessage(role="system", content=self.system_prompt)
+            )
+
+    def run(self, user_request: str, verbose: bool = False) -> str:
+        self.messages.append(LLMMessage(role="user", content=user_request))
 
         with tempfile.TemporaryDirectory() as tmpdir:
             for _ in range(self.max_iters):
                 resp = self.provider.complete(
-                    messages,
+                    self.messages,
                     model=self.model,
                 )
+                print(resp)
+                self.messages.append(resp.message)
+                self.total_input_tokens += resp.input_tokens
+                self.total_output_tokens += resp.output_tokens
+                self.total_tokens += resp.total_tokens
                 script = resp.text
 
                 result = run_python_script(script, tmpdir)
                 if result.returncode == 0:
+                    if verbose:
+                        print(f"Message History:\n {self.messages}")
                     return result.stdout
 
                 # Feed back the failed script and stderr for a retry.
-                messages = [
-                    *messages,
-                    LLMMessage(role="assistant", content=script),
+                self.messages.append(
                     LLMMessage(
                         role="user",
                         content=(
@@ -106,14 +115,15 @@ class Agent:
                             f"STDERR:\n{result.stderr}\n"
                             "Fix and retry. Return only a Python script."
                         ),
-                    ),
-                ]
-
+                    )
+                )
+        if verbose:
+            print(f"Agent failed to produce a working script. Message History:\n {self.messages}")
         raise RuntimeError("Agent failed to produce a working script.")
 
 
 if __name__ == "__main__":
     provider = OpenAIProvider()
     agent = Agent(provider=provider, model="gpt-5")
-    output = agent.run("Write hello world")
+    output = agent.run("Write hello world", verbose=True)
     print(output)

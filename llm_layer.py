@@ -18,6 +18,10 @@ class LLMMessage:
 @dataclass
 class LLMResponse:
     text: str
+    message: LLMMessage
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
     raw: Any
 
 
@@ -68,7 +72,21 @@ class OpenAIProvider:
         if not text:
             text = self._extract_text_fallback(response)
 
-        return LLMResponse(text=text or "", raw=response)
+        usage = getattr(response, "usage", None)
+        input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+        output_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+        total_tokens = int(getattr(usage, "total_tokens", input_tokens + output_tokens) or 0)
+
+        text = text or ""
+        message = LLMMessage(role="assistant", content=text)
+        return LLMResponse(
+            text=text,
+            message=message,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            raw=response,
+        )
 
     @staticmethod
     def _extract_text_fallback(response: Any) -> str:
