@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 
-from llm_layer import LLMMessage, LLMProvider, OpenAIProvider
+from llm_layer import LLMMessage, LLMProvider, OpenAIProvider, LLMResponse
 
 @dataclass
 class RunResult:
@@ -83,6 +83,7 @@ class Agent:
         self.messages.append(
                 LLMMessage(role="system", content=self.system_prompt)
             )
+        self.responses: list[LLMResponse] = []
 
     def run(self, user_request: str, verbose: bool = False) -> str:
         self.messages.append(LLMMessage(role="user", content=user_request))
@@ -93,7 +94,6 @@ class Agent:
                     self.messages,
                     model=self.model,
                 )
-                print(resp)
                 self.messages.append(resp.message)
                 self.total_input_tokens += resp.input_tokens
                 self.total_output_tokens += resp.output_tokens
@@ -104,6 +104,7 @@ class Agent:
                 if result.returncode == 0:
                     if verbose:
                         print(f"Message History:\n {self.messages}")
+                    self.responses.append(resp)
                     return result.stdout
 
                 # Feed back the failed script and stderr for a retry.
@@ -120,6 +121,13 @@ class Agent:
         if verbose:
             print(f"Agent failed to produce a working script. Message History:\n {self.messages}")
         raise RuntimeError("Agent failed to produce a working script.")
+    
+    def clear(self) -> None:
+        self.messages: list[LLMMessage] = []
+        self.total_input_tokens = 0
+        self.total_output_tokens = 0
+        self.total_tokens = 0
+
 
 
 if __name__ == "__main__":
