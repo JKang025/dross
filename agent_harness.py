@@ -69,15 +69,11 @@ class Agent:
         *,
         provider: LLMProvider,
         model: str,
-        temperature: float = 0.2,
-        max_output_tokens: int = 1024,
         max_iters: int = 5,
         system_prompt: str = SYSTEM_PROMPT,
     ) -> None:
         self.provider = provider
         self.model = model
-        self.temperature = temperature
-        self.max_output_tokens = max_output_tokens
         self.max_iters = max_iters
         self.system_prompt = system_prompt
 
@@ -92,8 +88,6 @@ class Agent:
                 resp = self.provider.complete(
                     messages,
                     model=self.model,
-                    temperature=self.temperature,
-                    max_output_tokens=self.max_output_tokens,
                 )
                 script = resp.text
 
@@ -121,5 +115,5 @@ class Agent:
 if __name__ == "__main__":
     provider = OpenAIProvider()
     agent = Agent(provider=provider, model="gpt-5")
-    output = agent.run("Read a CSV file called data.csv and print the mean of column x.")
+    output = agent.run("Write hello world")
     print(output)

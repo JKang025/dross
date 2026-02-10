@@ -42,9 +42,6 @@ class OpenAIProvider:
         self,
         messages: Sequence[LLMMessage],
         model: str,
-        *,
-        temperature: float = 0.2,
-        max_output_tokens: int = 1024,
     ) -> LLMResponse:
         instructions: Optional[str] = None
         input_items: List[dict] = []
@@ -65,8 +62,6 @@ class OpenAIProvider:
             model=model,
             instructions=instructions,
             input=input_items if input_items else "",
-            temperature=temperature,
-            max_output_tokens=max_output_tokens,
         )
 
         text = getattr(response, "output_text", None)
