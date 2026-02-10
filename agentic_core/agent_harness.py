@@ -4,6 +4,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable, Sequence
 
 from llm_layer import LLMMessage, LLMProvider, OpenAIProvider, LLMResponse
 
@@ -13,6 +14,17 @@ class RunResult:
     stdout: str
     stderr: str
     returncode: int
+
+
+ToolFunction = Callable[..., Any]
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    description: str
+    function: ToolFunction
+    example: str
 
 
 SYSTEM_PROMPT: str = (
@@ -28,6 +40,22 @@ SYSTEM_PROMPT: str = (
 TEXT_FILE_SUFFIXES: frozenset[str] = frozenset(
     {".py", ".txt", ".md", ".json", ".toml", ".yaml", ".yml", ".ini", ".csv"}
 )
+
+
+def format_tools_message(tools: Sequence[Tool]) -> str:
+    if not tools:
+        return "No tools are available."
+    rendered_tools: list[str] = [
+        (
+            f"Tool: {tool.name}\n"
+            f"Description: {tool.description}\n"
+            f"Function: {tool.function.__name__}\n"
+            f"Example: {tool.example}"
+        )
+        for tool in tools
+    ]
+    rendered_tools_text: str = "\n\n".join(rendered_tools)
+    return f"Available tools:\n\n{rendered_tools_text}"
 
 
 def _truncate(text: str, max_chars: int) -> str:
@@ -158,11 +186,13 @@ class Agent:
         system_prompt: str = SYSTEM_PROMPT,
         workspace_dir: str | None = None,
         script_filename: str = "agent_script.py",
+        tools: Sequence[Tool] | None = None,
     ) -> None:
         self.provider: LLMProvider = provider
         self.model: str = model
         self.max_iters: int = max_iters
         self.system_prompt: str = system_prompt
+        self.tools: list[Tool] = list(tools) if tools is not None else []
         default_workspace: Path = Path(__file__).resolve().parent.parent / "agent_workspace"
         selected_workspace: Path = (
             Path(workspace_dir).expanduser().resolve()
@@ -181,15 +211,19 @@ class Agent:
         self.responses: list[LLMResponse] = []
 
     def _build_user_message(self, user_request: str) -> LLMMessage:
+        tools_context: str = self.get_tools_message()
         workspace_context: str = render_workspace_context(self.workspace_dir)
         content: str = (
             f"{user_request}\n\n"
+            "Tooling:\n"
+            f"{tools_context}\n\n"
             "Current persistent workspace state:\n"
             f"{workspace_context}"
         )
         return LLMMessage(role="user", content=content)
 
     def _build_retry_message(self, result: RunResult) -> LLMMessage:
+        tools_context: str = self.get_tools_message()
         workspace_context: str = render_workspace_context(self.workspace_dir)
         stderr_text: str = _truncate(result.stderr or "(empty)", 5000)
         stdout_text: str = _truncate(result.stdout or "(empty)", 5000)
@@ -198,6 +232,8 @@ class Agent:
             f"Return code: {result.returncode}\n"
             f"STDOUT:\n{stdout_text}\n"
             f"STDERR:\n{stderr_text}\n\n"
+            "Tooling:\n"
+            f"{tools_context}\n\n"
             "Current persistent workspace state:\n"
             f"{workspace_context}\n\n"
             "Fix and retry. Keep and edit existing files when needed. "
@@ -243,10 +279,13 @@ class Agent:
         self.total_tokens: int = 0
         self.responses = []
 
+    def get_tools_message(self) -> str:
+        return format_tools_message(self.tools)
+
 
 
 if __name__ == "__main__":
     provider: OpenAIProvider = OpenAIProvider()
     agent: Agent = Agent(provider=provider, model="gpt-5")
-    output: str = agent.run("Write hello world", verbose=True)
+    output: str = agent.run("Edit the file agent_script.py to ADD I love you to the print statement", verbose=True)
     print(output)
