@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from typing import Any, List, Optional, Protocol, Sequence
 
 from openai import OpenAI
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 @dataclass

@@ -8,7 +8,6 @@ from typing import Sequence
 
 from llm_layer import LLMMessage, LLMProvider, OpenAIProvider
 
-
 @dataclass
 class RunResult:
     stdout: str
@@ -29,9 +28,34 @@ def run_python_script(script_text: str, workdir: str) -> RunResult:
     with open(script_path, "w", encoding="utf-8") as f:
         f.write(script_text)
 
+    repo_root = os.path.abspath(os.path.dirname(__file__))
+    cmd = [
+        "docker",
+        "run",
+        "--rm",
+        "--network=none",
+        "--cpus=1",
+        "--memory=512m",
+        "--pids-limit=256",
+        "--read-only",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=64m",
+        "-v",
+        f"{workdir}:/work:rw",
+        "-v",
+        f"{repo_root}:/repo:ro",
+        "-w",
+        "/work",
+        "--user",
+        "1000:1000",
+        "-e",
+        "PYTHONPATH=/repo",
+        "agent-sandbox:latest",
+        "python3",
+        "/work/agent_script.py",
+    ]
     proc = subprocess.run(
-        ["python3", script_path],
-        cwd=workdir,
+        cmd,
         capture_output=True,
         text=True,
         timeout=30,
